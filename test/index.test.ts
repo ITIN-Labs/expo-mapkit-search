@@ -62,17 +62,22 @@ describe('suggestPlaces', () => {
     assert.deepEqual(await suggestPlaces('  café  ', { near: lisbon, citiesOnly: true }), [
       { id: 'a', title: 'Made-up Café', subtitle: 'Lisbon' },
     ]);
-    assert.deepEqual(native.suggest.mock.calls[0]?.arguments, ['café', 38.72, -9.14, true]);
+    assert.deepEqual(native.suggest.mock.calls[0]?.arguments, ['café', 38.72, -9.14, true, false]);
+  });
+
+  it('asks Apple Maps for towns, cities and neighborhoods when only areas are wanted', async () => {
+    await suggestPlaces('café', { areasOnly: true });
+    assert.deepEqual(native.suggest.mock.calls[0]?.arguments, ['café', null, null, true, true]);
   });
 
   it('defaults to anywhere and all kinds of places', async () => {
     await suggestPlaces('café');
-    assert.deepEqual(native.suggest.mock.calls[0]?.arguments, ['café', null, null, false]);
+    assert.deepEqual(native.suggest.mock.calls[0]?.arguments, ['café', null, null, false, false]);
   });
 
   it('accepts a coordinate with extra fields, such as a map region', async () => {
     await suggestPlaces('café', { near: { ...lisbon, latitudeDelta: 0.1, longitudeDelta: 0.1 } as never });
-    assert.deepEqual(native.suggest.mock.calls[0]?.arguments, ['café', 38.72, -9.14, false]);
+    assert.deepEqual(native.suggest.mock.calls[0]?.arguments, ['café', 38.72, -9.14, false, false]);
   });
 
   it('resolves to [] for an empty or blank query without asking Apple', async () => {
@@ -92,6 +97,7 @@ describe('suggestPlaces', () => {
     await assert.rejects(suggestPlaces('café', { radius: 5 } as never), /unknown option `radius`/);
     await assert.rejects(suggestPlaces('café', null as never), TypeError);
     await assert.rejects(suggestPlaces('café', { citiesOnly: 'yes' } as never), TypeError);
+    await assert.rejects(suggestPlaces('café', { areasOnly: 'yes' } as never), TypeError);
     await assert.rejects(suggestPlaces('café', { near: { latitude: 91, longitude: 0 } }), RangeError);
     await assert.rejects(suggestPlaces('café', { near: null as never }), RangeError);
     await assert.rejects(suggestPlaces('café', { near: { lat: 1, lng: 2 } as never }), RangeError);

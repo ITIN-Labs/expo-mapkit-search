@@ -34,10 +34,11 @@ False on Android, on the web and in Expo Go. Every function rejects with `UNAVAI
 
 Autocomplete for what's been typed so far, from the same service as Apple Maps' own search box, so half-typed words work. Resolves to at most 8 suggestions, each `{ id, title, subtitle }`. A suggestion can be a place, an address, or a search such as "Coffee", which resolves to several places. A search's subtitle is Apple's prompt, such as "Search Nearby", in the device's language, so don't use it to tell searches apart. An empty or blank query resolves to `[]` without a request, which suits a search box being cleared.
 
-| Option       | Type         | Default  | Meaning                                                                                           |
-| ------------ | ------------ | -------- | ------------------------------------------------------------------------------------------------- |
-| `near`       | `Coordinate` | anywhere | Prefer places within about 20 km of here. Famous places and addresses elsewhere can still appear. |
-| `citiesOnly` | `boolean`    | `false`  | Only suggest towns and cities. On iOS before 18 it suggests addresses, which include them.        |
+| Option       | Type         | Default  | Meaning                                                                                                   |
+| ------------ | ------------ | -------- | --------------------------------------------------------------------------------------------------------- |
+| `near`       | `Coordinate` | anywhere | Prefer places within about 20 km of here. Famous places and addresses elsewhere can still appear.         |
+| `citiesOnly` | `boolean`    | `false`  | Only suggest towns and cities. On iOS before 18 it suggests addresses, which include them.                |
+| `areasOnly`  | `boolean`    | `false`  | Only suggest towns, cities and neighborhoods. On iOS before 18 it suggests addresses, which include them. |
 
 ### `resolveSuggestion(id): Promise<Place[]>`
 
