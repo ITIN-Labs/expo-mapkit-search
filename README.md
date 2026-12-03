@@ -20,7 +20,7 @@ if (isAvailable) {
 }
 ```
 
-It's for Expo and React Native apps that need a search box for places or addresses on iOS, and would rather not sign up for Google Places to get one. It needs a [development build](https://docs.expo.dev/develop/development-builds/introduction/) (`npx expo run:ios` or EAS Build), since Expo Go doesn't include it. It runs on iOS 16.4 and later. It has been run with Expo SDK 57 and 58.
+It's for Expo and React Native apps that need a search box for places or addresses on iOS, and would rather not sign up for Google Places to get one. It needs a [development build](https://docs.expo.dev/develop/development-builds/introduction/) (`npx expo run:ios` or EAS Build), since Expo Go doesn't include it. It builds for iOS 16.4 and later, but has only been run on iOS 26.5 (on an iPhone) and iOS 27 (in the simulator), with Expo SDK 57 and 58.
 
 ## API
 
@@ -47,9 +47,9 @@ The places a suggestion stands for: one for a place or address, up to 10 for a s
 
 Free-text search, such as "Fushimi Inari, Kyoto". Resolves to at most 8 places, or `[]` when Apple finds nothing or the query is empty. Use it when you have a whole name or address rather than something being typed.
 
-| Option | Type         | Default  | Meaning                                   |
-| ------ | ------------ | -------- | ----------------------------------------- |
-| `near` | `Coordinate` | anywhere | Prefer places within about 30 km of here. |
+| Option | Type         | Default  | Meaning                                                                      |
+| ------ | ------------ | -------- | ---------------------------------------------------------------------------- |
+| `near` | `Coordinate` | anywhere | Prefer places within about 30 km of here. Places elsewhere can still appear. |
 
 ### `findRoute(from, to, options): Promise<Route | null>`
 
@@ -124,9 +124,10 @@ This package sits between them: free and keyless like expo-location, with the au
 ## Known limitations
 
 - `suggestPlaces` calls share one search, so two search boxes asking at the same time get the same answer, and only the two newest answers' suggestions can be resolved.
-- The `near` areas are fixed at about 20 km for suggestions and 30 km for search. For suggestions it's a preference: Apple still lists well-known places elsewhere, such as the Eiffel Tower when searching near Lisbon. Resolved suggestions and `searchPlaces` stay inside the area.
+- The `near` areas are fixed at about 20 km for suggestions and 30 km for search, and they're a preference, not a limit: Apple still lists well-known places elsewhere, such as the Eiffel Tower in suggestions near Lisbon, and `searchPlaces('Fushimi Inari, Kyoto', { near: lisbon })` finds Kyoto. Resolving a suggestion that's a search, such as "Bookstores", asks Apple to keep to the area (iOS 18 and later); in the iOS 27 simulator the places stayed within about 20 km. A suggestion that's a single place resolves to that place, wherever it is.
 - Result counts are fixed at 8 suggestions, 10 places for a resolved suggestion and 8 for a search.
 - Routes are walking or driving only, with Apple's expected travel time. No transit, cycling, departure times or traffic options.
+- A route's line is thinned to about 200 points whatever its length, so a long drive loses its corners when zoomed in.
 - If Apple doesn't answer within 6 seconds of the newest `suggestPlaces` call, every waiting call rejects with `TIMEOUT`. Searches and routes have no timeout of their own and rely on MapKit's.
 - Being offline is recognised from the network error MapKit passes on, which isn't documented. It hasn't been checked offline yet; if MapKit reports it some other way, offline calls reject with `SEARCH_FAILED` instead of `OFFLINE`.
 - A `near` point at or very close to a pole makes a search area that doesn't mean much, so results come from anywhere.

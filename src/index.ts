@@ -60,7 +60,7 @@ export interface SuggestOptions {
 }
 
 export interface SearchOptions {
-  /** Prefer places within about 30 km of here. */
+  /** Prefer places within about 30 km of here. Places elsewhere can still appear. */
   near?: Coordinate;
 }
 

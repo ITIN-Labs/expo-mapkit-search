@@ -22,7 +22,7 @@ A request that never finishes leaves a promise waiting forever. Defence: suggest
 
 Error messages leaking what someone typed. Defence: messages never include the query or coordinates. The native error is kept as `cause`, where its text is Apple's.
 
-Supply chain. No runtime dependencies (Expo is a peer the app already has), a committed lockfile, `npm ci` in CI, `npm audit` of every dependency (dev ones included, since the release job runs them), CodeQL, Dependabot, actions pinned to commit SHAs, no install scripts, and releases staged through npm trusted publishing, so each version goes live only when a maintainer approves it with 2FA.
+Supply chain. No runtime dependencies (Expo is a peer the app already has), a committed lockfile, `npm ci` in CI, `npm audit` of every dependency (dev ones included, since the release job runs them), CodeQL, Dependabot, actions pinned to commit SHAs, no install scripts, and releases staged through npm trusted publishing, so each version goes live only when a maintainer approves it with 2FA. Version 0.1.0 was published by hand, since npm only allows a trusted publisher on a package that already exists, so it has no provenance attestation. npm adds one to versions published through trusted publishing from a public GitHub repository, so later versions should carry it; check the first one when it's approved.
 
 ## What leaves the device
 
