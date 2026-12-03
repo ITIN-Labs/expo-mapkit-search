@@ -68,7 +68,8 @@ export interface RouteOptions {
   mode: 'walking' | 'driving';
 }
 
-export type MapKitSearchErrorCode = 'UNAVAILABLE' | 'UNKNOWN_SUGGESTION' | 'SEARCH_FAILED';
+export type MapKitSearchErrorCode =
+  'UNAVAILABLE' | 'UNKNOWN_SUGGESTION' | 'OFFLINE' | 'THROTTLED' | 'TIMEOUT' | 'SEARCH_FAILED';
 
 export class MapKitSearchError extends Error {
   readonly code: MapKitSearchErrorCode;
@@ -164,18 +165,27 @@ function available(): NativeModule {
   return native;
 }
 
+/** Native rejection codes with a fixed message. Any other rejection is SEARCH_FAILED. */
+const NATIVE_ERRORS = new Map<unknown, [MapKitSearchErrorCode, string]>([
+  [
+    'E_UNKNOWN_SUGGESTION',
+    [
+      'UNKNOWN_SUGGESTION',
+      'That suggestion is no longer available. Only the two newest suggestPlaces answers can be resolved; ask again.',
+    ],
+  ],
+  ['E_OFFLINE', ['OFFLINE', "Couldn't reach Apple Maps. Check the internet connection and try again."]],
+  ['E_THROTTLED', ['THROTTLED', 'Apple Maps is limiting requests from this app. Wait a minute and try again.']],
+  ['E_TIMEOUT', ['TIMEOUT', "Apple Maps didn't answer in time. Try again."]],
+]);
+
 /** Native rejections become MapKitSearchErrors; the native error stays as the cause. */
 async function call<T>(promise: Promise<T>): Promise<T> {
   try {
     return await promise;
   } catch (error) {
-    if ((error as { code?: unknown } | null | undefined)?.code === 'E_UNKNOWN_SUGGESTION') {
-      throw new MapKitSearchError(
-        'UNKNOWN_SUGGESTION',
-        'That suggestion is no longer available. Only the two newest suggestPlaces answers can be resolved; ask again.',
-        { cause: error },
-      );
-    }
+    const known = NATIVE_ERRORS.get((error as { code?: unknown } | null | undefined)?.code);
+    if (known) throw new MapKitSearchError(known[0], known[1], { cause: error });
     // Older Expo SDKs put the native code in front of the message and the Swift file after it.
     const reason = (error instanceof Error ? error.message : String(error))
       .replace(/^E_[A-Z_]+: /, '')

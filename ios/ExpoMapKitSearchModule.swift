@@ -113,7 +113,7 @@ public class ExpoMapKitSearchModule: Module {
       request.transportType = walking ? .walking : .automobile
       MKDirections(request: request).calculate { response, error in
         if let error, !Self.isNotFound(error) {
-          promise.reject("E_SEARCH_FAILED", error.localizedDescription)
+          promise.reject(Self.code(error), error.localizedDescription)
           return
         }
         guard let route = response?.routes.first else {
@@ -156,7 +156,7 @@ public class ExpoMapKitSearchModule: Module {
     case .failure(let error):
       // A retry after a failure must search again, not return a list from before it.
       answered = nil
-      promises.forEach { $0.reject("E_SEARCH_FAILED", error.localizedDescription) }
+      promises.forEach { $0.reject(Self.code(error), error.localizedDescription) }
     }
   }
 
@@ -180,11 +180,37 @@ public class ExpoMapKitSearchModule: Module {
   private static func run(_ request: MKLocalSearch.Request, limit: Int, promise: Promise) {
     MKLocalSearch(request: request).start { response, error in
       if let error, !isNotFound(error) {
-        promise.reject("E_SEARCH_FAILED", error.localizedDescription)
+        promise.reject(Self.code(error), error.localizedDescription)
         return
       }
       promise.resolve((response?.mapItems ?? []).prefix(limit).map(place))
     }
+  }
+
+  /// The rejection code for a failure, so an app can tell being offline, throttled or timed out
+  /// from anything else.
+  private static func code(_ error: Error) -> String {
+    if error is SearchTimeout { return "E_TIMEOUT" }
+    if (error as? MKError)?.code == .loadingThrottled { return "E_THROTTLED" }
+    // shortcut: MapKit doesn't document how it reports a lost connection, so this looks for a URL
+    // error under its error. Not yet seen offline; if MapKit reports it differently, offline calls
+    // reject with E_SEARCH_FAILED.
+    var next = error as NSError?
+    while let error = next {
+      if error.domain == NSURLErrorDomain {
+        switch error.code {
+        case NSURLErrorTimedOut:
+          return "E_TIMEOUT"
+        case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed,
+          NSURLErrorInternationalRoamingOff:
+          return "E_OFFLINE"
+        default:
+          break
+        }
+      }
+      next = error.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    return "E_SEARCH_FAILED"
   }
 
   private static func isNotFound(_ error: Error) -> Bool {

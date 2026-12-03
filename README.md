@@ -80,13 +80,16 @@ Every field is always present; text fields are `''` when Apple doesn't know them
 
 The functions are async, so bad arguments reject (rather than throw) before anything is sent: a `TypeError` for a wrong type or an unknown option, a `RangeError` for a coordinate out of range or a query over 200 characters. Arguments are checked before availability, so these show up in Expo Go too. Everything else rejects with a `MapKitSearchError` carrying a `code`:
 
-| `code`               | When                                                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `UNAVAILABLE`        | Android, the web or Expo Go.                                                                                      |
-| `UNKNOWN_SUGGESTION` | The id isn't from one of the two newest `suggestPlaces` answers.                                                  |
-| `SEARCH_FAILED`      | Apple Maps returned an error: no network, too many requests, or a server problem. `cause` holds the native error. |
+| `code`               | When                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `UNAVAILABLE`        | Android, the web or Expo Go.                                                               |
+| `UNKNOWN_SUGGESTION` | The id isn't from one of the two newest `suggestPlaces` answers.                           |
+| `OFFLINE`            | The device couldn't reach Apple Maps because it has no connection.                         |
+| `THROTTLED`          | Apple is limiting requests from the app, as it did after a few dozen searches in a minute. |
+| `TIMEOUT`            | Apple didn't answer in time: within 6 seconds, for `suggestPlaces`.                        |
+| `SEARCH_FAILED`      | Any other failure, such as a server problem. The message includes Apple's description.     |
 
-"Nothing found" is not an error: searches resolve to `[]` and routes to `null`.
+Each error from Apple keeps the native error as `cause`. "Nothing found" is not an error: searches resolve to `[]` and routes to `null`.
 
 ```ts
 import { MapKitSearchError, searchPlaces } from '@itin-labs/expo-mapkit-search';
@@ -94,10 +97,13 @@ import { MapKitSearchError, searchPlaces } from '@itin-labs/expo-mapkit-search';
 try {
   setResults(await searchPlaces(text));
 } catch (error) {
-  if (error instanceof MapKitSearchError && error.code === 'SEARCH_FAILED') {
-    setMessage("Couldn't reach Apple Maps. Check your connection and try again.");
+  if (!(error instanceof MapKitSearchError)) throw error;
+  if (error.code === 'OFFLINE') {
+    setMessage("You're offline. Check your connection and try again.");
+  } else if (error.code === 'THROTTLED') {
+    setMessage('Too many searches. Wait a minute and try again.');
   } else {
-    throw error;
+    setMessage("Couldn't search Apple Maps. Try again.");
   }
 }
 ```
@@ -121,7 +127,8 @@ This package sits between them: free and keyless like expo-location, with the au
 - The `near` areas are fixed at about 20 km for suggestions and 30 km for search. For suggestions it's a preference: Apple still lists well-known places elsewhere, such as the Eiffel Tower when searching near Lisbon. Resolved suggestions and `searchPlaces` stay inside the area.
 - Result counts are fixed at 8 suggestions, 10 places for a resolved suggestion and 8 for a search.
 - Routes are walking or driving only, with Apple's expected travel time. No transit, cycling, departure times or traffic options.
-- If Apple doesn't answer within 6 seconds of the newest `suggestPlaces` call, every waiting call rejects with `SEARCH_FAILED`.
+- If Apple doesn't answer within 6 seconds of the newest `suggestPlaces` call, every waiting call rejects with `TIMEOUT`. Searches and routes have no timeout of their own and rely on MapKit's.
+- Being offline is recognised from the network error MapKit passes on, which isn't documented. It hasn't been checked offline yet; if MapKit reports it some other way, offline calls reject with `SEARCH_FAILED` instead of `OFFLINE`.
 - A `near` point at or very close to a pole makes a search area that doesn't mean much, so results come from anywhere.
 - An unreachable route (across an ocean, or far from any road) is recognised from an undocumented detail of Apple's error, seen on macOS, iOS 26.5 and iOS 27. If a future iOS reports it differently, such a route rejects with `SEARCH_FAILED` instead of resolving to `null`.
 - The package is ESM. Jest with `jest-expo` needs it added to `transformIgnorePatterns` so it gets transformed.
