@@ -186,7 +186,8 @@ async function call<T>(promise: Promise<T>): Promise<T> {
   } catch (error) {
     const known = NATIVE_ERRORS.get((error as { code?: unknown } | null | undefined)?.code);
     if (known) throw new MapKitSearchError(known[0], known[1], { cause: error });
-    // Older Expo SDKs put the native code in front of the message and the Swift file after it.
+    // Expo SDK 57, and 58 before expo-modules-core 58.1, put the native code in front of the message
+    // and the Swift file after it.
     const reason = (error instanceof Error ? error.message : String(error))
       .replace(/^E_[A-Z_]+: /, '')
       .replace(/ \(at [^()]*\)$/, '');
