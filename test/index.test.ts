@@ -15,6 +15,7 @@ const place: Place = {
   country: 'Portugal',
   countryCode: 'PT',
   url: '',
+  placeId: 'I0000000000000000',
 };
 
 const native = {

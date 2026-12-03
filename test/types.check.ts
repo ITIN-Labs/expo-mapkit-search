@@ -45,6 +45,7 @@ expectTypeOf<Place>().toEqualTypeOf<{
   country: string;
   countryCode: string;
   url: string;
+  placeId: string;
 }>();
 
 expectTypeOf<MapKitSearchError['code']>().toEqualTypeOf<MapKitSearchErrorCode>();
