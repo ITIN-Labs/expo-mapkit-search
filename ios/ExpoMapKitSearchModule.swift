@@ -183,7 +183,16 @@ public class ExpoMapKitSearchModule: Module {
       "country": placemark.country ?? "",
       "countryCode": placemark.isoCountryCode ?? "",
       "url": item.url?.absoluteString ?? "",
+      "placeId": placeId(item),
     ]
+  }
+
+  /// Apple's Place ID (iOS 18 and later), '' before that or when Apple has none.
+  private static func placeId(_ item: MKMapItem) -> String {
+    if #available(iOS 18.0, *) {
+      return item.identifier?.rawValue ?? ""
+    }
+    return ""
   }
 }
 

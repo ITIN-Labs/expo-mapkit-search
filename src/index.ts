@@ -25,6 +25,11 @@ export interface Place {
   countryCode: string;
   /** The place's own website. */
   url: string;
+  /**
+   * Apple's Place ID, such as "I521E602783BA9605": the same place over time, so it can be saved and
+   * opened later (`https://maps.apple.com/place?place-id=…`). '' before iOS 18, and for a plain address.
+   */
+  placeId: string;
 }
 
 /** An autocomplete suggestion: a place, an address, or a search such as "Coffee". */

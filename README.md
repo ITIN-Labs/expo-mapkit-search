@@ -74,6 +74,7 @@ Every field is always present; text fields are `''` when Apple doesn't know them
 | `region`                 | `'Lisbon'`, or `'OR'` in the US (state or province) |
 | `country`, `countryCode` | `'Portugal'`, `'PT'`                                |
 | `url`                    | the place's website                                 |
+| `placeId`                | `'I521E602783BA9605'`, `''` before iOS 18           |
 
 ### Errors
 
@@ -111,7 +112,7 @@ This package sits between them: free and keyless like expo-location, with the au
 
 - iOS only. On Android you need something else.
 - Apple's coverage of businesses and landmarks is good in North America, Europe and much of Asia, and thinner elsewhere than Google's.
-- Places come with a name, address, category and website, but no photos, ratings, hours or reviews.
+- Places come with a name, address, category, website and (on iOS 18 and later) Apple's Place ID, but no photos, ratings, hours or reviews.
 - The search radius and result counts are fixed.
 
 ## Known limitations
