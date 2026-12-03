@@ -38,6 +38,13 @@ public class ExpoMapKitSearchModule: Module {
     Name("ExpoMapKitSearch")
 
     AsyncFunction("suggest") { (query: String, latitude: Double?, longitude: Double?, citiesOnly: Bool, promise: Promise) in
+      var area: MKCoordinateRegion?
+      if let latitude, let longitude {
+        guard let center = Self.coordinate(latitude, longitude) else {
+          return Self.rejectCoordinate(promise)
+        }
+        area = Self.region(center, meters: 40_000)
+      }
       let completer = self.completer
       if citiesOnly {
         completer.resultTypes = [.address]
@@ -53,7 +60,6 @@ public class ExpoMapKitSearchModule: Module {
       // A region is only a hint, and Apple fills the list with well-known places anywhere. iOS 18
       // adds regionPriority .required, but on iOS 26.5 and 27 the list still included them, so it's set
       // in case it helps and documented as a preference.
-      let area = latitude.flatMap { lat in longitude.map { Self.region(lat, $0, meters: 40_000) } }
       completer.region = area ?? Self.world
       if #available(iOS 18.0, *) {
         completer.regionPriority = area == nil ? .default : .required
@@ -100,16 +106,22 @@ public class ExpoMapKitSearchModule: Module {
       request.naturalLanguageQuery = query
       request.resultTypes = [.pointOfInterest, .address]
       if let latitude, let longitude {
-        request.region = Self.region(latitude, longitude, meters: 60_000)
+        guard let center = Self.coordinate(latitude, longitude) else {
+          return Self.rejectCoordinate(promise)
+        }
+        request.region = Self.region(center, meters: 60_000)
       }
       Self.run(request, limit: 8, promise: promise)
     }.runOnQueue(.main)
 
     // The line is thinned to at most 201 points, plenty to draw and small to send across the bridge.
     AsyncFunction("route") { (fromLatitude: Double, fromLongitude: Double, toLatitude: Double, toLongitude: Double, walking: Bool, promise: Promise) in
+      guard let from = Self.coordinate(fromLatitude, fromLongitude), let to = Self.coordinate(toLatitude, toLongitude) else {
+        return Self.rejectCoordinate(promise)
+      }
       let request = MKDirections.Request()
-      request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: fromLatitude, longitude: fromLongitude)))
-      request.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: toLatitude, longitude: toLongitude)))
+      request.source = MKMapItem(placemark: MKPlacemark(coordinate: from))
+      request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to))
       request.transportType = walking ? .walking : .automobile
       MKDirections(request: request).calculate { response, error in
         if let error, !Self.isNotFound(error) {
@@ -168,12 +180,19 @@ public class ExpoMapKitSearchModule: Module {
 
   // shortcut: fixed search radii (40 km for suggestions, 60 km for search). Add a radius option
   // when an app needs a neighborhood or a whole country.
-  private static func region(_ latitude: Double, _ longitude: Double, meters: Double) -> MKCoordinateRegion {
-    MKCoordinateRegion(
-      center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
-      latitudinalMeters: meters,
-      longitudinalMeters: meters
-    )
+  private static func region(_ center: CLLocationCoordinate2D, meters: Double) -> MKCoordinateRegion {
+    MKCoordinateRegion(center: center, latitudinalMeters: meters, longitudinalMeters: meters)
+  }
+
+  /// The JavaScript side checks coordinates before calling; this stops a caller that skips it from
+  /// sending Apple a meaningless one (NaN, or out of range), which MapKit would quietly accept.
+  private static func coordinate(_ latitude: Double, _ longitude: Double) -> CLLocationCoordinate2D? {
+    let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    return CLLocationCoordinate2DIsValid(coordinate) ? coordinate : nil
+  }
+
+  private static func rejectCoordinate(_ promise: Promise) {
+    promise.reject("E_INVALID_COORDINATE", "A latitude must be from -90 to 90 and a longitude from -180 to 180.")
   }
 
   /// Runs a search. Apple reports "nothing found" as an error; that's an empty list here.

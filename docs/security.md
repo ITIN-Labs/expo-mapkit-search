@@ -14,7 +14,7 @@ What Apple returns is treated as data, never as code.
 
 ## Risks and defences
 
-Hostile or huge input. A pasted megabyte of text or a malformed coordinate could crash the bridge or send Apple more than intended. Defences: queries must be strings of at most 200 characters after trimming, coordinates must be finite numbers within range, ids at most 100 characters, and options objects reject unknown keys. All of this is checked in JavaScript before anything crosses to native code, and none of the checks uses a regular expression, so there's nothing to backtrack on.
+Hostile or huge input. A pasted megabyte of text or a malformed coordinate could crash the bridge or send Apple more than intended. Defences: queries must be strings of at most 200 characters after trimming, coordinates must be finite numbers within range, ids at most 100 characters, and options objects reject unknown keys. All of this is checked in JavaScript before anything crosses to native code, and none of the checks uses a regular expression, so there's nothing to backtrack on. The Swift module checks coordinates again, for code that calls it directly.
 
 Sending Apple more than the app meant to. Defence: each function sends only the fields listed in the README's Privacy section. The package never reads the device's location, contacts or anything else; `Contacts` is imported only to format a postal address Apple returns.
 

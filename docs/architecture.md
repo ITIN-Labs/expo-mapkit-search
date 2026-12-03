@@ -14,7 +14,7 @@ All native functions run on the main queue. The completer needs it, and it keeps
 
 ## Choices
 
-Input is validated in JavaScript, not Swift: it's where the caller's mistakes can produce useful `TypeError` and `RangeError` messages, and it keeps hostile input from reaching the bridge at all.
+Input is validated in JavaScript: it's where the caller's mistakes can produce useful `TypeError` and `RangeError` messages, and it keeps hostile input from reaching the bridge at all. Swift checks coordinates again with `CLLocationCoordinate2DIsValid`, since MapKit quietly accepts a NaN or out-of-range one from code that calls the native module directly.
 
 The native module is looked up once, when the package is imported, with `requireOptionalNativeModule`. That's a lookup, not a side effect, and it lets `isAvailable` be a plain boolean instead of a function.
 
