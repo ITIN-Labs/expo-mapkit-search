@@ -53,8 +53,7 @@
     "release": "npm test && npm run build && npm run check:package && npm stage publish"
   },
   "peerDependencies": {
-    "expo": ">=57",
-    "react-native": "*"
+    "expo": ">=57"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
