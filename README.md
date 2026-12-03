@@ -32,7 +32,7 @@ False on Android, on the web and in Expo Go. Every function rejects with `UNAVAI
 
 ### `suggestPlaces(query, options?): Promise<Suggestion[]>`
 
-Autocomplete for what's been typed so far, from the same service as Apple Maps' own search box, so half-typed words work. Resolves to at most 8 suggestions, each `{ id, title, subtitle }`. A suggestion can be a place, an address, or a search such as "Coffee", which resolves to several places. A search's subtitle is Apple's prompt, such as "Search Nearby", in the device's language, so don't use it to tell searches apart. An empty or blank query resolves to `[]` without a request, which suits a search box being cleared.
+Autocomplete for what's been typed so far, from the same service as Apple Maps' own search box, so half-typed words work. Resolves to at most 8 suggestions, each `{ id, title, subtitle }`. Calls share one Apple Maps search, as Apple's own search box does: a new call replaces the query, and every call still waiting resolves with the answer to the newest one. So while someone types, a late answer is never an outdated list, and fast typing gets one answer when the typing pauses rather than one per keystroke. A suggestion can be a place, an address, or a search such as "Coffee", which resolves to several places. A search's subtitle is Apple's prompt, such as "Search Nearby", in the device's language, so don't use it to tell searches apart. An empty or blank query resolves to `[]` without a request, which suits a search box being cleared.
 
 | Option       | Type         | Default  | Meaning                                                                                           |
 | ------------ | ------------ | -------- | ------------------------------------------------------------------------------------------------- |
@@ -41,7 +41,7 @@ Autocomplete for what's been typed so far, from the same service as Apple Maps' 
 
 ### `resolveSuggestion(id): Promise<Place[]>`
 
-The places a suggestion stands for: one for a place or address, up to 10 for a search. A search keeps to the `near` area of the `suggestPlaces` call it came from. Once the most recently started `suggestPlaces` call answers, only its suggestions can be resolved; an id from an earlier call rejects with `UNKNOWN_SUGGESTION`, even if that call answered last. A blank query or a failed call doesn't replace the list, so the previous suggestions still resolve after one. While someone types, show only the answer to the newest call.
+The places a suggestion stands for: one for a place or address, up to 10 for a search. A search asks Apple to keep to the `near` area of the `suggestPlaces` call it came from. The suggestions of the two newest answers can be resolved, so a tap on a list that's just being replaced still works; an id from an older answer rejects with `UNKNOWN_SUGGESTION`. A blank query or a failed call doesn't count as an answer.
 
 ### `searchPlaces(query, options?): Promise<Place[]>`
 
@@ -83,7 +83,7 @@ The functions are async, so bad arguments reject (rather than throw) before anyt
 | `code`               | When                                                                                                              |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `UNAVAILABLE`        | Android, the web or Expo Go.                                                                                      |
-| `UNKNOWN_SUGGESTION` | The id isn't from the most recently started `suggestPlaces` call.                                                 |
+| `UNKNOWN_SUGGESTION` | The id isn't from one of the two newest `suggestPlaces` answers.                                                  |
 | `SEARCH_FAILED`      | Apple Maps returned an error: no network, too many requests, or a server problem. `cause` holds the native error. |
 
 "Nothing found" is not an error: searches resolve to `[]` and routes to `null`.
@@ -117,11 +117,11 @@ This package sits between them: free and keyless like expo-location, with the au
 
 ## Known limitations
 
-- Only the most recently started `suggestPlaces` call's suggestions can be resolved. Two suggestion lists on screen at once would conflict.
+- `suggestPlaces` calls share one search, so two search boxes asking at the same time get the same answer, and only the two newest answers' suggestions can be resolved.
 - The `near` areas are fixed at about 20 km for suggestions and 30 km for search. For suggestions it's a preference: Apple still lists well-known places elsewhere, such as the Eiffel Tower when searching near Lisbon. Resolved suggestions and `searchPlaces` stay inside the area.
 - Result counts are fixed at 8 suggestions, 10 places for a resolved suggestion and 8 for a search.
 - Routes are walking or driving only, with Apple's expected travel time. No transit, cycling, departure times or traffic options.
-- A suggestion request that gets no answer from Apple within 6 seconds rejects with `SEARCH_FAILED`.
+- If Apple doesn't answer within 6 seconds of the newest `suggestPlaces` call, every waiting call rejects with `SEARCH_FAILED`.
 - A `near` point at or very close to a pole makes a search area that doesn't mean much, so results come from anywhere.
 - An unreachable route (across an ocean, or far from any road) is recognised from an undocumented detail of Apple's error, seen on macOS, iOS 26.5 and iOS 27. If a future iOS reports it differently, such a route rejects with `SEARCH_FAILED` instead of resolving to `null`.
 - The package is ESM. Jest with `jest-expo` needs it added to `transformIgnorePatterns` so it gets transformed.

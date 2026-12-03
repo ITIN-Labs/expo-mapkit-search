@@ -34,7 +34,7 @@ export interface Place {
 
 /** An autocomplete suggestion: a place, an address, or a search such as "Coffee". */
 export interface Suggestion {
-  /** Pass to resolveSuggestion. Valid until a later suggestPlaces call returns suggestions. */
+  /** Pass to resolveSuggestion. Valid until two newer suggestPlaces answers have arrived. */
   id: string;
   title: string;
   /**
@@ -102,7 +102,10 @@ export const isAvailable: boolean = native !== null;
 /** Longest query accepted. Apple's own search box has no use for more, and it bounds what's sent. */
 const MAX_QUERY = 200;
 
-/** Autocomplete for what's been typed so far. Resolves to at most 8 suggestions; [] for an empty query. */
+/**
+ * Autocomplete for what's been typed so far. Resolves to at most 8 suggestions; [] for an empty query.
+ * A call still waiting when a newer one starts resolves with the newer call's suggestions.
+ */
 export async function suggestPlaces(query: string, options: SuggestOptions = {}): Promise<Suggestion[]> {
   checkOptions(options, ['near', 'citiesOnly'], 'suggestPlaces');
   const near = coordinate(options.near, 'suggestPlaces: `near`');
@@ -169,7 +172,7 @@ async function call<T>(promise: Promise<T>): Promise<T> {
     if ((error as { code?: unknown } | null | undefined)?.code === 'E_UNKNOWN_SUGGESTION') {
       throw new MapKitSearchError(
         'UNKNOWN_SUGGESTION',
-        'That suggestion is no longer available. Suggestions are replaced when a newer suggestPlaces call returns; ask again.',
+        'That suggestion is no longer available. Only the two newest suggestPlaces answers can be resolved; ask again.',
         { cause: error },
       );
     }
