@@ -18,7 +18,7 @@ Hostile or huge input. A pasted megabyte of text or a malformed coordinate could
 
 Sending Apple more than the app meant to. Defence: each function sends only the fields listed in the README's Privacy section. The package never reads the device's location, contacts or anything else; `Contacts` is imported only to format a postal address Apple returns.
 
-A request that never finishes leaves a promise waiting forever. Defence: suggestions settle after 6 seconds at most; searches and routes rely on MapKit's own timeouts.
+A request that never finishes leaves a promise waiting forever. Defence: waiting suggestion calls settle within 6 seconds of the newest one; searches and routes rely on MapKit's own timeouts.
 
 Error messages leaking what someone typed. Defence: messages never include the query or coordinates. The native error is kept as `cause`, where its text is Apple's.
 
