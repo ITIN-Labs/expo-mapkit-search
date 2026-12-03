@@ -22,7 +22,7 @@ public class ExpoMapKitSearchModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ExpoMapKitSearch")
 
-    AsyncFunction("suggest") { (query: String, latitude: Double?, longitude: Double?, citiesOnly: Bool, promise: Promise) in
+    AsyncFunction("suggest") { (query: String, latitude: Double?, longitude: Double?, citiesOnly: Bool, neighborhoods: Bool, promise: Promise) in
       let key = UUID().uuidString
       self.generation += 1
       let generation = self.generation
@@ -30,7 +30,7 @@ public class ExpoMapKitSearchModule: Module {
       if citiesOnly {
         completer.resultTypes = [.address]
         if #available(iOS 18.0, *) {
-          completer.addressFilter = MKAddressFilter(including: [.locality])
+          completer.addressFilter = MKAddressFilter(including: neighborhoods ? [.locality, .subLocality] : [.locality])
         }
       } else {
         completer.resultTypes = [.pointOfInterest, .address, .query]

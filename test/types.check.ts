@@ -18,7 +18,7 @@ expectTypeOf(isAvailable).toEqualTypeOf<boolean>();
 expectTypeOf<Coordinate>().toEqualTypeOf<{ latitude: number; longitude: number }>();
 
 expectTypeOf(suggestPlaces).parameters.toEqualTypeOf<
-  [string, ({ near?: Coordinate; citiesOnly?: boolean } | undefined)?]
+  [string, ({ near?: Coordinate; citiesOnly?: boolean; areasOnly?: boolean } | undefined)?]
 >();
 expectTypeOf(suggestPlaces).returns.resolves.toEqualTypeOf<Suggestion[]>();
 expectTypeOf<Suggestion>().toEqualTypeOf<{ id: string; title: string; subtitle: string }>();

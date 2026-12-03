@@ -57,6 +57,8 @@ export interface SuggestOptions {
   near?: Coordinate;
   /** Only suggest towns and cities. On iOS before 18 it suggests addresses, which include them. Default false. */
   citiesOnly?: boolean;
+  /** Only suggest towns, cities and neighborhoods. On iOS before 18 it suggests addresses, which include them. Default false. */
+  areasOnly?: boolean;
 }
 
 export interface SearchOptions {
@@ -81,7 +83,13 @@ export class MapKitSearchError extends Error {
 }
 
 interface NativeModule {
-  suggest(query: string, latitude: number | null, longitude: number | null, citiesOnly: boolean): Promise<Suggestion[]>;
+  suggest(
+    query: string,
+    latitude: number | null,
+    longitude: number | null,
+    citiesOnly: boolean,
+    neighborhoods: boolean,
+  ): Promise<Suggestion[]>;
   resolve(id: string): Promise<Place[]>;
   search(query: string, latitude: number | null, longitude: number | null): Promise<Place[]>;
   route(
@@ -104,15 +112,27 @@ const MAX_QUERY = 200;
 
 /** Autocomplete for what's been typed so far. Resolves to at most 8 suggestions; [] for an empty query. */
 export async function suggestPlaces(query: string, options: SuggestOptions = {}): Promise<Suggestion[]> {
-  checkOptions(options, ['near', 'citiesOnly'], 'suggestPlaces');
+  checkOptions(options, ['near', 'citiesOnly', 'areasOnly'], 'suggestPlaces');
   const near = coordinate(options.near, 'suggestPlaces: `near`');
   if (options.citiesOnly !== undefined && typeof options.citiesOnly !== 'boolean') {
     throw new TypeError('suggestPlaces: `citiesOnly` must be a boolean.');
   }
+  if (options.areasOnly !== undefined && typeof options.areasOnly !== 'boolean') {
+    throw new TypeError('suggestPlaces: `areasOnly` must be a boolean.');
+  }
   const text = checkQuery(query, 'suggestPlaces');
   const mapkit = available();
   if (text === '') return [];
-  return call(mapkit.suggest(text, near?.latitude ?? null, near?.longitude ?? null, options.citiesOnly ?? false));
+  const areasOnly = options.areasOnly ?? false;
+  return call(
+    mapkit.suggest(
+      text,
+      near?.latitude ?? null,
+      near?.longitude ?? null,
+      areasOnly || (options.citiesOnly ?? false),
+      areasOnly,
+    ),
+  );
 }
 
 /** The places a suggestion stands for: one for a place or address, up to 10 for a search. */
