@@ -49,7 +49,9 @@ expectTypeOf<Place>().toEqualTypeOf<{
 }>();
 
 expectTypeOf<MapKitSearchError['code']>().toEqualTypeOf<MapKitSearchErrorCode>();
-expectTypeOf<MapKitSearchErrorCode>().toEqualTypeOf<'UNAVAILABLE' | 'UNKNOWN_SUGGESTION' | 'SEARCH_FAILED'>();
+expectTypeOf<MapKitSearchErrorCode>().toEqualTypeOf<
+  'UNAVAILABLE' | 'UNKNOWN_SUGGESTION' | 'OFFLINE' | 'THROTTLED' | 'TIMEOUT' | 'SEARCH_FAILED'
+>();
 
 // @ts-expect-error mode is required
 void findRoute({ latitude: 0, longitude: 0 }, { latitude: 0, longitude: 0 }, {});

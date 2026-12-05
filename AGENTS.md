@@ -17,7 +17,7 @@ Run all of them before handing a change back. CI runs the same ones.
 ## Layout
 
 - `src/index.ts`: the JavaScript API. It validates arguments and maps native errors to `MapKitSearchError`.
-- `ios/ExpoMapKitSearchModule.swift`: the native module. `npm test` mocks it and can't check Swift at all.
+- `ios/ExpoMapKitSearchModule.swift`: the native module. `npm test` mocks it; CI's `ios` job compiles it in a new Expo app but nothing runs it.
 - `test/`: unit tests against a mocked native module, plus `dist.smoke.ts` for the built package and `types.check.ts` for the types.
 - `docs/architecture.md` and `docs/security.md`: how it works and the threat model. Update them when behaviour changes.
 

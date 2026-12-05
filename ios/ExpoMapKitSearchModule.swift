@@ -8,25 +8,44 @@ import MapKit
 /// Every function runs on the main queue, which MapKit's completer needs and which keeps the
 /// state below single-threaded.
 public class ExpoMapKitSearchModule: Module {
-  /// The newest `suggest` call's suggestions, by id, with the area that call searched so a picked
-  /// search ("Bookstores") stays in it.
-  /// shortcut: only the newest call's list is kept, so an id from an older list is unknown. Matters
-  /// if an app shows two suggestion lists at once; keep a small history then.
+  /// One completer for every `suggest` call, the way Apple designed the class: each call changes
+  /// its query and settings, and every call still waiting resolves with the newest answer. So no
+  /// call resolves with suggestions that can't be picked, and an app that shows a late answer
+  /// still shows the newest list. Created on first use, on the main queue.
+  private lazy var completer: MKLocalSearchCompleter = {
+    let completer = MKLocalSearchCompleter()
+    completer.delegate = delegate
+    return completer
+  }()
+  /// The completer holds its delegate weakly, so the module keeps it.
+  private lazy var delegate = CompleterDelegate(self)
+  /// `suggest` calls waiting for the completer's answer.
+  private var waiting: [Promise] = []
+  /// Rejects the waiting calls if the completer doesn't answer in time.
+  private var timeout: DispatchWorkItem?
+  /// The newest call's area, stored with its suggestions so a picked search ("Bookstores") stays in it.
+  private var area: MKCoordinateRegion?
+  /// The newest call's arguments, and those of the last successful answer, whose list the completer
+  /// still holds.
+  private var latest: SuggestCall?
+  private var answered: SuggestCall?
+  /// The newest answer's suggestions by id, and the answer before it, so a tap on the list that was
+  /// showing when a newer answer arrived still resolves.
   private var completions: [String: (MKLocalSearchCompletion, MKCoordinateRegion?)] = [:]
-  /// Counts `suggest` calls. Answers arrive out of order while someone types, so only the most
-  /// recently started call may replace `completions`.
-  private var generation = 0
-  /// Completers waiting for results, kept alive until they answer.
-  private var running: [String: (MKLocalSearchCompleter, CompleterDelegate)] = [:]
+  private var previousCompletions: [String: (MKLocalSearchCompletion, MKCoordinateRegion?)] = [:]
 
   public func definition() -> ModuleDefinition {
     Name("ExpoMapKitSearch")
 
     AsyncFunction("suggest") { (query: String, latitude: Double?, longitude: Double?, citiesOnly: Bool, promise: Promise) in
-      let key = UUID().uuidString
-      self.generation += 1
-      let generation = self.generation
-      let completer = MKLocalSearchCompleter()
+      var area: MKCoordinateRegion?
+      if let latitude, let longitude {
+        guard let center = Self.coordinate(latitude, longitude) else {
+          return Self.rejectCoordinate(promise)
+        }
+        area = Self.region(center, meters: 40_000)
+      }
+      let completer = self.completer
       if citiesOnly {
         completer.resultTypes = [.address]
         if #available(iOS 18.0, *) {
@@ -34,49 +53,40 @@ public class ExpoMapKitSearchModule: Module {
         }
       } else {
         completer.resultTypes = [.pointOfInterest, .address, .query]
+        if #available(iOS 18.0, *) {
+          completer.addressFilter = nil
+        }
       }
       // A region is only a hint, and Apple fills the list with well-known places anywhere. iOS 18
       // adds regionPriority .required, but on iOS 26.5 and 27 the list still included them, so it's set
       // in case it helps and documented as a preference.
-      let region = latitude.flatMap { lat in longitude.map { Self.region(lat, $0, meters: 40_000) } }
-      if let region {
-        completer.region = region
-        if #available(iOS 18.0, *) {
-          completer.regionPriority = .required
-        }
+      completer.region = area ?? Self.world
+      if #available(iOS 18.0, *) {
+        completer.regionPriority = area == nil ? .default : .required
       }
-      // Holding self is fine: the delegate is dropped from `running` once it answers or times out.
-      let delegate = CompleterDelegate { outcome in
-        guard self.running.removeValue(forKey: key) != nil else { return }
-        switch outcome {
-        case .success(let results):
-          // shortcut: a fixed 8 suggestions. Add a limit option when an app needs more.
-          let ids = results.prefix(8).map { _ in UUID().uuidString }
-          if generation == self.generation {
-            self.completions = [:]
-            for (id, completion) in zip(ids, results) {
-              self.completions[id] = (completion, region)
-            }
-          }
-          let list: [[String: Any]] = zip(ids, results).map { id, completion in
-            ["id": id, "title": completion.title, "subtitle": completion.subtitle]
-          }
-          promise.resolve(list)
-        case .failure(let error):
-          promise.reject("E_SEARCH_FAILED", error.localizedDescription)
-        }
-      }
-      completer.delegate = delegate
-      self.running[key] = (completer, delegate)
+      let call = SuggestCall(query: query, latitude: latitude, longitude: longitude, citiesOnly: citiesOnly)
+      let repeated = call == self.answered
+      self.latest = call
+      self.area = area
+      self.waiting.append(promise)
+      // The waiting calls settle together, so they share one timeout, counted from the newest call.
+      self.timeout?.cancel()
+      // Holding self is fine: the work item is released within 6 seconds.
+      let timeout = DispatchWorkItem { self.answer(.failure(SearchTimeout())) }
+      self.timeout = timeout
+      DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: timeout)
       completer.queryFragment = query
-      // A completer that never answers (rare) still settles.
-      DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-        delegate.finish(.failure(SearchTimeout()))
+      // Asking again exactly what the last answer answered may start no search, and then nothing
+      // would arrive; the completer still holds that answer. Only that case is answered here, so if
+      // isSearching were ever set late, other calls still wait (or time out) rather than resolve
+      // with the previous query's list.
+      if repeated && !completer.isSearching {
+        self.answer(.success(completer.results))
       }
     }.runOnQueue(.main)
 
     AsyncFunction("resolve") { (id: String, promise: Promise) in
-      guard let entry = self.completions[id] else {
+      guard let entry = self.completions[id] ?? self.previousCompletions[id] else {
         promise.reject("E_UNKNOWN_SUGGESTION", "That suggestion is no longer available. Ask for suggestions again.")
         return
       }
@@ -96,20 +106,26 @@ public class ExpoMapKitSearchModule: Module {
       request.naturalLanguageQuery = query
       request.resultTypes = [.pointOfInterest, .address]
       if let latitude, let longitude {
-        request.region = Self.region(latitude, longitude, meters: 60_000)
+        guard let center = Self.coordinate(latitude, longitude) else {
+          return Self.rejectCoordinate(promise)
+        }
+        request.region = Self.region(center, meters: 60_000)
       }
       Self.run(request, limit: 8, promise: promise)
     }.runOnQueue(.main)
 
     // The line is thinned to at most 201 points, plenty to draw and small to send across the bridge.
     AsyncFunction("route") { (fromLatitude: Double, fromLongitude: Double, toLatitude: Double, toLongitude: Double, walking: Bool, promise: Promise) in
+      guard let from = Self.coordinate(fromLatitude, fromLongitude), let to = Self.coordinate(toLatitude, toLongitude) else {
+        return Self.rejectCoordinate(promise)
+      }
       let request = MKDirections.Request()
-      request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: fromLatitude, longitude: fromLongitude)))
-      request.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: toLatitude, longitude: toLongitude)))
+      request.source = MKMapItem(placemark: MKPlacemark(coordinate: from))
+      request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to))
       request.transportType = walking ? .walking : .automobile
       MKDirections(request: request).calculate { response, error in
         if let error, !Self.isNotFound(error) {
-          promise.reject("E_SEARCH_FAILED", error.localizedDescription)
+          promise.reject(Self.code(error), error.localizedDescription)
           return
         }
         guard let route = response?.routes.first else {
@@ -129,25 +145,91 @@ public class ExpoMapKitSearchModule: Module {
     }.runOnQueue(.main)
   }
 
+  /// Settles every waiting `suggest` call with the completer's answer. An answer nobody is waiting
+  /// for, such as Apple refining a list, is dropped so the ids already handed out stay valid.
+  fileprivate func answer(_ outcome: Result<[MKLocalSearchCompletion], Error>) {
+    guard !waiting.isEmpty else { return }
+    let promises = waiting
+    waiting = []
+    timeout?.cancel()
+    timeout = nil
+    switch outcome {
+    case .success(let results):
+      answered = latest
+      previousCompletions = completions
+      completions = [:]
+      // shortcut: a fixed 8 suggestions. Add a limit option when an app needs more.
+      let list: [[String: Any]] = results.prefix(8).map { completion in
+        let id = UUID().uuidString
+        completions[id] = (completion, area)
+        return ["id": id, "title": completion.title, "subtitle": completion.subtitle]
+      }
+      promises.forEach { $0.resolve(list) }
+    case .failure(let error):
+      // A retry after a failure must search again, not return a list from before it.
+      answered = nil
+      promises.forEach { $0.reject(Self.code(error), error.localizedDescription) }
+    }
+  }
+
+  /// A new completer's region, which covers the whole world; used when a call has no `near`.
+  private static let world = MKCoordinateRegion(
+    center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
+    span: MKCoordinateSpan(latitudeDelta: 180, longitudeDelta: 360)
+  )
+
   // shortcut: fixed search radii (40 km for suggestions, 60 km for search). Add a radius option
   // when an app needs a neighborhood or a whole country.
-  private static func region(_ latitude: Double, _ longitude: Double, meters: Double) -> MKCoordinateRegion {
-    MKCoordinateRegion(
-      center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
-      latitudinalMeters: meters,
-      longitudinalMeters: meters
-    )
+  private static func region(_ center: CLLocationCoordinate2D, meters: Double) -> MKCoordinateRegion {
+    MKCoordinateRegion(center: center, latitudinalMeters: meters, longitudinalMeters: meters)
+  }
+
+  /// The JavaScript side checks coordinates before calling; this stops a caller that skips it from
+  /// sending Apple a meaningless one (NaN, or out of range), which MapKit would quietly accept.
+  private static func coordinate(_ latitude: Double, _ longitude: Double) -> CLLocationCoordinate2D? {
+    let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    return CLLocationCoordinate2DIsValid(coordinate) ? coordinate : nil
+  }
+
+  private static func rejectCoordinate(_ promise: Promise) {
+    promise.reject("E_INVALID_COORDINATE", "A latitude must be from -90 to 90 and a longitude from -180 to 180.")
   }
 
   /// Runs a search. Apple reports "nothing found" as an error; that's an empty list here.
   private static func run(_ request: MKLocalSearch.Request, limit: Int, promise: Promise) {
     MKLocalSearch(request: request).start { response, error in
       if let error, !isNotFound(error) {
-        promise.reject("E_SEARCH_FAILED", error.localizedDescription)
+        promise.reject(Self.code(error), error.localizedDescription)
         return
       }
       promise.resolve((response?.mapItems ?? []).prefix(limit).map(place))
     }
+  }
+
+  /// The rejection code for a failure, so an app can tell being offline, throttled or timed out
+  /// from anything else.
+  private static func code(_ error: Error) -> String {
+    if error is SearchTimeout { return "E_TIMEOUT" }
+    if (error as? MKError)?.code == .loadingThrottled { return "E_THROTTLED" }
+    // shortcut: MapKit doesn't document how it reports a lost connection, so this looks for a URL
+    // error under its error. Not yet seen offline; if MapKit reports it differently, offline calls
+    // reject with E_SEARCH_FAILED.
+    var next = error as NSError?
+    while let error = next {
+      if error.domain == NSURLErrorDomain {
+        switch error.code {
+        case NSURLErrorTimedOut:
+          return "E_TIMEOUT"
+        case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed,
+          NSURLErrorInternationalRoamingOff:
+          return "E_OFFLINE"
+        default:
+          break
+        }
+      }
+      next = error.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    return "E_SEARCH_FAILED"
   }
 
   private static func isNotFound(_ error: Error) -> Bool {
@@ -196,34 +278,39 @@ public class ExpoMapKitSearchModule: Module {
   }
 }
 
+/// A `suggest` call's arguments, to recognise a call that asks exactly what the last answer answered.
+struct SuggestCall: Equatable {
+  let query: String
+  let latitude: Double?
+  let longitude: Double?
+  let citiesOnly: Bool
+}
+
 struct SearchTimeout: LocalizedError {
   var errorDescription: String? { "Apple Maps didn't answer in time." }
 }
 
-/// Hands a completer's first answer to a callback, once. Apple reports "nothing found" as a
-/// failure; that's an empty list here.
+/// Passes the completer's answers on. Apple reports "nothing found" as a failure; that's an empty
+/// list here.
 final class CompleterDelegate: NSObject, MKLocalSearchCompleterDelegate {
-  private var done: ((Result<[MKLocalSearchCompletion], Error>) -> Void)?
+  private weak var module: ExpoMapKitSearchModule?
 
-  init(_ done: @escaping (Result<[MKLocalSearchCompletion], Error>) -> Void) {
-    self.done = done
-  }
-
-  func finish(_ outcome: Result<[MKLocalSearchCompletion], Error>) {
-    let callback = done
-    done = nil
-    callback?(outcome)
+  init(_ module: ExpoMapKitSearchModule) {
+    self.module = module
   }
 
   func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-    finish(.success(completer.results))
+    // While a newer query is still running, Apple can pass on the list for an earlier one (seen on
+    // macOS 27 and iOS 27); the answer for the current query comes once it has stopped searching.
+    guard !completer.isSearching else { return }
+    module?.answer(.success(completer.results))
   }
 
   func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
     if let error = error as? MKError, error.code == .placemarkNotFound {
-      finish(.success([]))
+      module?.answer(.success([]))
     } else {
-      finish(.failure(error))
+      module?.answer(.failure(error))
     }
   }
 }

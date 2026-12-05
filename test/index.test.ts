@@ -108,7 +108,7 @@ describe('suggestPlaces', () => {
     });
   });
 
-  it('leaves the native code and Swift file out of the message, as older Expo SDKs add them', async () => {
+  it('leaves the native code and Swift file out of the message, as Expo SDK 57 adds them', async () => {
     const failure = Object.assign(
       new Error('E_SEARCH_FAILED: The request timed out. (at ExpoModulesCore/Promise.swift:65)'),
       { code: 'E_SEARCH_FAILED' },
@@ -187,6 +187,32 @@ describe('searchPlaces', () => {
     assert.equal(native.search.mock.callCount(), 0);
   });
 
+  it('gives offline, throttled and timed-out failures their own codes, with the cause kept', async () => {
+    for (const [nativeCode, code] of [
+      ['E_OFFLINE', 'OFFLINE'],
+      ['E_THROTTLED', 'THROTTLED'],
+      ['E_TIMEOUT', 'TIMEOUT'],
+    ] as const) {
+      const failure = Object.assign(new Error('The operation couldn’t be completed.'), { code: nativeCode });
+      native.search.mock.mockImplementationOnce(() => Promise.reject(failure));
+      await assert.rejects(searchPlaces('x'), (error: unknown) => {
+        rejectsWith(code)(error);
+        assert.equal((error as Error).cause, failure);
+        assert.doesNotMatch((error as Error).message, /operation/);
+        return true;
+      });
+    }
+  });
+
+  it('turns any other native code into SEARCH_FAILED', async () => {
+    for (const nativeCode of ['E_SOMETHING_NEW', 'toString', '__proto__']) {
+      native.search.mock.mockImplementationOnce(() =>
+        Promise.reject(Object.assign(new Error('Server error'), { code: nativeCode })),
+      );
+      await assert.rejects(searchPlaces('x'), rejectsWith('SEARCH_FAILED'));
+    }
+  });
+
   it('turns a rejection without an Error into SEARCH_FAILED', async () => {
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- native bridges can reject with anything
     native.search.mock.mockImplementationOnce(() => Promise.reject('offline'));
@@ -240,7 +266,7 @@ describe('findRoute', () => {
 
   it('turns a native failure into SEARCH_FAILED', async () => {
     native.route.mock.mockImplementationOnce(() =>
-      Promise.reject(Object.assign(new Error('throttled'), { code: 'E_SEARCH_FAILED' })),
+      Promise.reject(Object.assign(new Error('Server error'), { code: 'E_SEARCH_FAILED' })),
     );
     await assert.rejects(findRoute(lisbon, porto, { mode: 'driving' }), rejectsWith('SEARCH_FAILED'));
   });

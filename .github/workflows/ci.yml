@@ -68,6 +68,38 @@ jobs:
           unexpected=$(npm pack --dry-run --json | jq -r '.[0].files[].path' | grep -vE '^(dist/.*|ios/[^/]+\.(swift|podspec)|expo-module\.config\.json|README\.md|LICENSE|CHANGELOG\.md|package\.json)$' || true)
           if [ -n "$unexpected" ]; then echo "Unexpected files in the package:"; echo "$unexpected"; exit 1; fi
 
+  # Compiles the Swift module the way an app gets it: packed, installed into a new Expo app, built
+  # for the simulator. The app's Expo SDK and the Xcode version are pinned, so a failure points at
+  # the pull request rather than at a new release of either.
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm pack --pack-destination "$RUNNER_TEMP"
+      - name: Create an Expo SDK 58 app that uses the package
+        working-directory: ${{ runner.temp }}
+        run: |
+          npx --yes create-expo-app@5.0.0 app --template blank-typescript@58.0.37 --no-agents-md
+          cd app
+          npm install ../itin-labs-expo-mapkit-search-*.tgz
+          # prebuild would otherwise ask for a bundle identifier.
+          node -e "const fs = require('fs'); const c = JSON.parse(fs.readFileSync('app.json')); c.expo.ios.bundleIdentifier = 'com.example.mapkitcheck'; fs.writeFileSync('app.json', JSON.stringify(c, null, 2));"
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+      - name: Build for the simulator
+        working-directory: ${{ runner.temp }}/app/ios
+        run: xcodebuild -workspace app.xcworkspace -scheme app -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet build
+
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -78,7 +110,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: npm audit --omit=dev --audit-level=high
+      # Dev dependencies too: there are no runtime ones, and the dev tools run in the release job.
+      - run: npm audit --audit-level=high
 
   hygiene:
     runs-on: ubuntu-latest

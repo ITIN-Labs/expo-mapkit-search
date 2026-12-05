@@ -34,7 +34,7 @@ export interface Place {
 
 /** An autocomplete suggestion: a place, an address, or a search such as "Coffee". */
 export interface Suggestion {
-  /** Pass to resolveSuggestion. Valid until a later suggestPlaces call returns suggestions. */
+  /** Pass to resolveSuggestion. Valid until two newer suggestPlaces answers have arrived. */
   id: string;
   title: string;
   /**
@@ -60,7 +60,7 @@ export interface SuggestOptions {
 }
 
 export interface SearchOptions {
-  /** Prefer places within about 30 km of here. */
+  /** Prefer places within about 30 km of here. Places elsewhere can still appear. */
   near?: Coordinate;
 }
 
@@ -68,7 +68,8 @@ export interface RouteOptions {
   mode: 'walking' | 'driving';
 }
 
-export type MapKitSearchErrorCode = 'UNAVAILABLE' | 'UNKNOWN_SUGGESTION' | 'SEARCH_FAILED';
+export type MapKitSearchErrorCode =
+  'UNAVAILABLE' | 'UNKNOWN_SUGGESTION' | 'OFFLINE' | 'THROTTLED' | 'TIMEOUT' | 'SEARCH_FAILED';
 
 export class MapKitSearchError extends Error {
   readonly code: MapKitSearchErrorCode;
@@ -102,7 +103,10 @@ export const isAvailable: boolean = native !== null;
 /** Longest query accepted. Apple's own search box has no use for more, and it bounds what's sent. */
 const MAX_QUERY = 200;
 
-/** Autocomplete for what's been typed so far. Resolves to at most 8 suggestions; [] for an empty query. */
+/**
+ * Autocomplete for what's been typed so far. Resolves to at most 8 suggestions; [] for an empty query.
+ * A call still waiting when a newer one starts resolves with the newer call's suggestions.
+ */
 export async function suggestPlaces(query: string, options: SuggestOptions = {}): Promise<Suggestion[]> {
   checkOptions(options, ['near', 'citiesOnly'], 'suggestPlaces');
   const near = coordinate(options.near, 'suggestPlaces: `near`');
@@ -161,19 +165,29 @@ function available(): NativeModule {
   return native;
 }
 
+/** Native rejection codes with a fixed message. Any other rejection is SEARCH_FAILED. */
+const NATIVE_ERRORS = new Map<unknown, [MapKitSearchErrorCode, string]>([
+  [
+    'E_UNKNOWN_SUGGESTION',
+    [
+      'UNKNOWN_SUGGESTION',
+      'That suggestion is no longer available. Only the two newest suggestPlaces answers can be resolved; ask again.',
+    ],
+  ],
+  ['E_OFFLINE', ['OFFLINE', "Couldn't reach Apple Maps. Check the internet connection and try again."]],
+  ['E_THROTTLED', ['THROTTLED', 'Apple Maps is limiting requests from this app. Wait a minute and try again.']],
+  ['E_TIMEOUT', ['TIMEOUT', "Apple Maps didn't answer in time. Try again."]],
+]);
+
 /** Native rejections become MapKitSearchErrors; the native error stays as the cause. */
 async function call<T>(promise: Promise<T>): Promise<T> {
   try {
     return await promise;
   } catch (error) {
-    if ((error as { code?: unknown } | null | undefined)?.code === 'E_UNKNOWN_SUGGESTION') {
-      throw new MapKitSearchError(
-        'UNKNOWN_SUGGESTION',
-        'That suggestion is no longer available. Suggestions are replaced when a newer suggestPlaces call returns; ask again.',
-        { cause: error },
-      );
-    }
-    // Older Expo SDKs put the native code in front of the message and the Swift file after it.
+    const known = NATIVE_ERRORS.get((error as { code?: unknown } | null | undefined)?.code);
+    if (known) throw new MapKitSearchError(known[0], known[1], { cause: error });
+    // Expo SDK 57, and 58 before expo-modules-core 58.1, put the native code in front of the message
+    // and the Swift file after it.
     const reason = (error instanceof Error ? error.message : String(error))
       .replace(/^E_[A-Z_]+: /, '')
       .replace(/ \(at [^()]*\)$/, '');

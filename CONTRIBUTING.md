@@ -11,15 +11,15 @@ npm ci
 npm test            # tests with coverage
 npm run lint        # ESLint and Prettier
 npm run typecheck   # tsc, including the public type tests in test/types.check.ts
-npm run build && npm run check:package   # publint, are-the-types-wrong, size budget
+npm run build && npm run check:package   # publint
 npm run format      # fix formatting
 ```
 
-CI runs all of these on every pull request, plus CodeQL, a dependency audit and a check that no ignored files are tracked.
+CI runs all of these on every pull request, plus CodeQL, a dependency audit, a check that no ignored files are tracked, and a build of a new Expo app with the packed package, which compiles the Swift code.
 
 ## Native code
 
-Node can't run the Swift module, so the unit tests stop at the JavaScript boundary. If you change anything in `ios/`, build an Expo app that uses your copy and try each function on a simulator or phone before opening a pull request:
+Node can't run the Swift module, so the unit tests stop at the JavaScript boundary. CI compiles it but doesn't run it. If you change anything in `ios/`, build an Expo app that uses your copy and try each function on a simulator or phone before opening a pull request:
 
 ```sh
 npm run build && npm pack
