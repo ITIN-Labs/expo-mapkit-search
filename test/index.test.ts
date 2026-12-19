@@ -24,6 +24,7 @@ const native = {
   ),
   resolve: mock.fn<(...args: unknown[]) => Promise<Place[]>>(() => Promise.resolve([place])),
   search: mock.fn<(...args: unknown[]) => Promise<Place[]>>(() => Promise.resolve([place])),
+  place: mock.fn<(...args: unknown[]) => Promise<Place | null>>(() => Promise.resolve(place)),
   route: mock.fn<(...args: unknown[]) => Promise<Route | null>>(() =>
     Promise.resolve({ seconds: 60, meters: 80, points: [] }),
   ),
@@ -35,7 +36,7 @@ mock.module('expo', {
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   namedExports: { requireOptionalNativeModule: (name: string) => (name === 'ExpoMapKitSearch' ? native : null) },
 });
-const { isAvailable, suggestPlaces, resolveSuggestion, searchPlaces, findRoute, MapKitSearchError } =
+const { isAvailable, suggestPlaces, resolveSuggestion, searchPlaces, findPlace, findRoute, MapKitSearchError } =
   await import('../src/index.ts');
 
 const rejectsWith = (code: string) => (error: unknown) => {
@@ -234,6 +235,43 @@ describe('native rejections without an Error', () => {
         return true;
       });
     }
+  });
+});
+
+describe('findPlace', () => {
+  it('looks a place up by its Place ID', async () => {
+    assert.deepEqual(await findPlace('I0000000000000000'), place);
+    assert.deepEqual(native.place.mock.calls[0]?.arguments, ['I0000000000000000']);
+  });
+
+  it('resolves to null when Apple has no such place', async () => {
+    native.place.mock.mockImplementationOnce(() => Promise.resolve(null));
+    assert.equal(await findPlace('I0000000000000000'), null);
+  });
+
+  it('refuses anything that is not shaped like a Place ID, before calling Apple', async () => {
+    for (const id of ['', ' I0000', 'I0000/..', 'x'.repeat(101), 7, null, undefined]) {
+      await assert.rejects(findPlace(id as never), TypeError);
+    }
+    assert.equal(native.place.mock.callCount(), 0);
+  });
+
+  it('turns the native "needs iOS 18" rejection into UNAVAILABLE', async () => {
+    native.place.mock.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('old iOS'), { code: 'E_NEEDS_IOS_18' })),
+    );
+    await assert.rejects(findPlace('I0000000000000000'), (error: unknown) => {
+      rejectsWith('UNAVAILABLE')(error);
+      assert.match((error as Error).message, /iOS 18/);
+      return true;
+    });
+  });
+
+  it('gives an offline failure its own code', async () => {
+    native.place.mock.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('offline'), { code: 'E_OFFLINE' })),
+    );
+    await assert.rejects(findPlace('I0000000000000000'), rejectsWith('OFFLINE'));
   });
 });
 

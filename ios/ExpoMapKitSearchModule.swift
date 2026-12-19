@@ -114,6 +114,27 @@ public class ExpoMapKitSearchModule: Module {
       Self.run(request, limit: 8, promise: promise)
     }.runOnQueue(.main)
 
+    // Apple added the lookup in iOS 18, with Place IDs themselves; before that there's no way to ask.
+    AsyncFunction("place") { (id: String, promise: Promise) in
+      guard #available(iOS 18.0, *) else {
+        promise.reject("E_NEEDS_IOS_18", "Looking up a place by its Place ID needs iOS 18 or later.")
+        return
+      }
+      // A string that isn't shaped like an ID can't name a place; Apple isn't asked.
+      guard let identifier = MKMapItem.Identifier(rawValue: id) else {
+        promise.resolve(nil)
+        return
+      }
+      MKMapItemRequest(mapItemIdentifier: identifier).getMapItem { item, error in
+        // An ID Apple doesn't know comes back as a not-found error, as on macOS 27.
+        if let error, !Self.isNotFound(error) {
+          promise.reject(Self.code(error), error.localizedDescription)
+          return
+        }
+        promise.resolve(item.map(Self.place))
+      }
+    }.runOnQueue(.main)
+
     // The line is thinned to at most 201 points, plenty to draw and small to send across the bridge.
     AsyncFunction("route") { (fromLatitude: Double, fromLongitude: Double, toLatitude: Double, toLongitude: Double, walking: Bool, promise: Promise) in
       guard let from = Self.coordinate(fromLatitude, fromLongitude), let to = Self.coordinate(toLatitude, toLongitude) else {

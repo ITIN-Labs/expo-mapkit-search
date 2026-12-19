@@ -1,6 +1,7 @@
 // Checked by tsc, never run: fails the type check if the public types change shape.
 import { expectTypeOf } from 'expect-type';
 import {
+  findPlace,
   findRoute,
   isAvailable,
   MapKitSearchError,
@@ -28,6 +29,9 @@ expectTypeOf(resolveSuggestion).returns.resolves.toEqualTypeOf<Place[]>();
 
 expectTypeOf(searchPlaces).parameters.toEqualTypeOf<[string, ({ near?: Coordinate } | undefined)?]>();
 expectTypeOf(searchPlaces).returns.resolves.toEqualTypeOf<Place[]>();
+
+expectTypeOf(findPlace).parameters.toEqualTypeOf<[string]>();
+expectTypeOf(findPlace).returns.resolves.toEqualTypeOf<Place | null>();
 
 expectTypeOf(findRoute).parameters.toEqualTypeOf<[Coordinate, Coordinate, { mode: 'walking' | 'driving' }]>();
 expectTypeOf(findRoute).returns.resolves.toEqualTypeOf<Route | null>();

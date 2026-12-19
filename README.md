@@ -51,6 +51,10 @@ Free-text search, such as "Fushimi Inari, Kyoto". Resolves to at most 8 places, 
 | ------ | ------------ | -------- | ---------------------------------------------------------------------------- |
 | `near` | `Coordinate` | anywhere | Prefer places within about 30 km of here. Places elsewhere can still appear. |
 
+### `findPlace(placeId): Promise<Place | null>`
+
+The place with this Place ID, as a saved `placeId` from an earlier search, with Apple's current details. Resolves to `null` when Apple has no such place, such as one that has closed. Needs iOS 18 or later; before that it rejects with `UNAVAILABLE`, and places have no `placeId` to look up.
+
 ### `findRoute(from, to, options): Promise<Route | null>`
 
 A walking or driving route between two points: `{ seconds, meters, points }`, where `points` is the line to draw, thinned to about 200 coordinates. Resolves to `null` when Apple has no route, such as across an ocean.
@@ -82,14 +86,14 @@ The functions are async, so bad arguments reject (rather than throw) before anyt
 
 | `code`               | When                                                                                       |
 | -------------------- | ------------------------------------------------------------------------------------------ |
-| `UNAVAILABLE`        | Android, the web or Expo Go.                                                               |
+| `UNAVAILABLE`        | Android, the web or Expo Go, and `findPlace` before iOS 18.                                |
 | `UNKNOWN_SUGGESTION` | The id isn't from one of the two newest `suggestPlaces` answers.                           |
 | `OFFLINE`            | The device couldn't reach Apple Maps because it has no connection.                         |
 | `THROTTLED`          | Apple is limiting requests from the app, as it did after a few dozen searches in a minute. |
 | `TIMEOUT`            | Apple didn't answer in time: within 6 seconds, for `suggestPlaces`.                        |
 | `SEARCH_FAILED`      | Any other failure, such as a server problem. The message includes Apple's description.     |
 
-Each error from Apple keeps the native error as `cause`. "Nothing found" is not an error: searches resolve to `[]` and routes to `null`.
+Each error from Apple keeps the native error as `cause`. "Nothing found" is not an error: searches resolve to `[]`, and `findPlace` and routes to `null`.
 
 ```ts
 import { MapKitSearchError, searchPlaces } from '@itin-labs/expo-mapkit-search';
@@ -140,6 +144,7 @@ The package collects nothing itself and sends nothing anywhere but Apple. Each c
 
 - `suggestPlaces` and `searchPlaces`: the query text, and the `near` coordinate if you pass one
 - `resolveSuggestion`: the picked suggestion and the area of the call it came from
+- `findPlace`: the Place ID
 - `findRoute`: the two points
 
 Apple handles these requests under its [Apple Maps privacy notice](https://www.apple.com/legal/privacy/data/en/apple-maps/). Like any network request, each one also carries the device's IP address, which gives an approximate location, and MapKit sends the device's language and region settings. The package never reads the device's location itself; whether MapKit adds it to requests when your app has location permission isn't documented, so assume it may. Since a typed query or a `near` coordinate can reveal where someone is or plans to go, mention Apple Maps in your app's privacy policy.
