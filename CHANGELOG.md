@@ -1,5 +1,12 @@
 # @itin-labs/expo-mapkit-search
 
+## 0.3.0
+
+### Minor Changes
+
+- 1e938db: Changed: `citiesOnly` also suggests states, regions and counties, because Apple keeps some big cities as one: Tokyo, Taipei and Hanoi were never suggested, and Mexico City, Bogotá, Delhi, Ho Chi Minh City, Berlin, Vienna, Hamburg and London came after small towns of the same name, or not at all. Typing "Georgia" now also offers the state. Countries are still left out, so city-states that Apple keeps only as a country, such as Singapore and Vatican City, aren't suggested.
+- d01f6ad: Added: `findPlace(placeId)` looks a place up by the Place ID saved from an earlier search, with Apple's current name, address, category and website, or `null` when Apple has no such place. It needs iOS 18 or later and rejects with `UNAVAILABLE` before that.
+
 ## 0.2.0
 
 ### Minor Changes
