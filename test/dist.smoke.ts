@@ -15,6 +15,7 @@ it('loads the built package and exports the API', async () => {
   const api = (await import(built)) as Record<string, unknown>;
   assert.deepEqual(Object.keys(api).sort(), [
     'MapKitSearchError',
+    'findPlace',
     'findRoute',
     'isAvailable',
     'resolveSuggestion',

@@ -89,6 +89,7 @@ interface NativeModule {
   suggest(query: string, latitude: number | null, longitude: number | null, citiesOnly: boolean): Promise<Suggestion[]>;
   resolve(id: string): Promise<Place[]>;
   search(query: string, latitude: number | null, longitude: number | null): Promise<Place[]>;
+  place(id: string): Promise<Place | null>;
   route(
     fromLatitude: number,
     fromLongitude: number,
@@ -141,6 +142,20 @@ export async function searchPlaces(query: string, options: SearchOptions = {}): 
   return call(mapkit.search(text, near?.latitude ?? null, near?.longitude ?? null));
 }
 
+/** Apple's Place IDs are letters, digits and a few marks; this bounds what's sent, not Apple's format. */
+const PLACE_ID = /^[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * The place with this Place ID (iOS 18 and later), with its current details. Resolves to null when
+ * Apple has no such place, such as one that has closed. Before iOS 18 it rejects with UNAVAILABLE.
+ */
+export async function findPlace(placeId: string): Promise<Place | null> {
+  if (typeof placeId !== 'string' || !PLACE_ID.test(placeId)) {
+    throw new TypeError("findPlace: pass a place's `placeId`, such as 'I521E602783BA9605'.");
+  }
+  return call(available().place(placeId));
+}
+
 /** A walking or driving route. Resolves to null when Apple has no route between the two points. */
 export async function findRoute(from: Coordinate, to: Coordinate, options: RouteOptions): Promise<Route | null> {
   const start = coordinate(from, 'findRoute: `from`');
@@ -178,6 +193,7 @@ const NATIVE_ERRORS = new Map<unknown, [MapKitSearchErrorCode, string]>([
       'That suggestion is no longer available. Only the two newest suggestPlaces answers can be resolved; ask again.',
     ],
   ],
+  ['E_NEEDS_IOS_18', ['UNAVAILABLE', 'findPlace needs iOS 18 or later, where Apple added Place IDs.']],
   ['E_OFFLINE', ['OFFLINE', "Couldn't reach Apple Maps. Check the internet connection and try again."]],
   ['E_THROTTLED', ['THROTTLED', 'Apple Maps is limiting requests from this app. Wait a minute and try again.']],
   ['E_TIMEOUT', ['TIMEOUT', "Apple Maps didn't answer in time. Try again."]],
