@@ -34,10 +34,10 @@ False on Android, on the web and in Expo Go. Every function rejects with `UNAVAI
 
 Autocomplete for what's been typed so far, from the same service as Apple Maps' own search box, so half-typed words work. Resolves to at most 8 suggestions, each `{ id, title, subtitle }`. Calls share one Apple Maps search, as Apple's own search box does: a new call replaces the query, and every call still waiting resolves with the answer to the newest one. So while someone types, a late answer is never an outdated list, and fast typing gets one answer when the typing pauses rather than one per keystroke. A suggestion can be a place, an address, or a search such as "Coffee", which resolves to several places. A search's subtitle is Apple's prompt, such as "Search Nearby", in the device's language, so don't use it to tell searches apart. An empty or blank query resolves to `[]` without a request, which suits a search box being cleared.
 
-| Option       | Type         | Default  | Meaning                                                                                           |
-| ------------ | ------------ | -------- | ------------------------------------------------------------------------------------------------- |
-| `near`       | `Coordinate` | anywhere | Prefer places within about 20 km of here. Famous places and addresses elsewhere can still appear. |
-| `citiesOnly` | `boolean`    | `false`  | Only suggest towns and cities. On iOS before 18 it suggests addresses, which include them.        |
+| Option       | Type         | Default  | Meaning                                                                                                               |
+| ------------ | ------------ | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `near`       | `Coordinate` | anywhere | Prefer places within about 20 km of here. Famous places and addresses elsewhere can still appear.                     |
+| `citiesOnly` | `boolean`    | `false`  | Only suggest towns, cities, states, regions and counties. On iOS before 18 it suggests addresses, which include them. |
 
 ### `resolveSuggestion(id): Promise<Place[]>`
 
@@ -125,6 +125,7 @@ This package sits between them: free and keyless like expo-location, with the au
 
 - `suggestPlaces` calls share one search, so two search boxes asking at the same time get the same answer, and only the two newest answers' suggestions can be resolved.
 - The `near` areas are fixed at about 20 km for suggestions and 30 km for search, and they're a preference, not a limit: Apple still lists well-known places elsewhere, such as the Eiffel Tower in suggestions near Lisbon, and `searchPlaces('Fushimi Inari, Kyoto', { near: lisbon })` finds Kyoto. Resolving a suggestion that's a search, such as "Bookstores", asks Apple to keep to the area (iOS 18 and later); in the iOS 27 simulator the places stayed within about 20 km. A suggestion that's a single place resolves to that place, wherever it is.
+- `citiesOnly` leaves out countries, so a city-state that Apple keeps only as a country, such as Singapore or Vatican City, isn't suggested. It does suggest states, regions and counties, since Apple keeps some big cities as one.
 - Result counts are fixed at 8 suggestions, 10 places for a resolved suggestion and 8 for a search.
 - Routes are walking or driving only, with Apple's expected travel time. No transit, cycling, departure times or traffic options.
 - A route's line is thinned to about 200 points whatever its length, so a long drive loses its corners when zoomed in.
