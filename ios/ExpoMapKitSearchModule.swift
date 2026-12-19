@@ -49,7 +49,10 @@ public class ExpoMapKitSearchModule: Module {
       if citiesOnly {
         completer.resultTypes = [.address]
         if #available(iOS 18.0, *) {
-          completer.addressFilter = MKAddressFilter(including: [.locality])
+          // Apple keeps some big cities as a region with no locality (Tokyo, Taipei, Hanoi), and a
+          // locality filter alone never offers them. Regions and counties let them through, and put
+          // Mexico City, Bogotá or Berlin ahead of the small towns named after them.
+          completer.addressFilter = MKAddressFilter(including: [.locality, .administrativeArea, .subAdministrativeArea])
         }
       } else {
         completer.resultTypes = [.pointOfInterest, .address, .query]

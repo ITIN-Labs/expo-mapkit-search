@@ -55,7 +55,11 @@ export interface Route {
 export interface SuggestOptions {
   /** Prefer places within about 20 km of here. Famous places and addresses elsewhere can still appear. */
   near?: Coordinate;
-  /** Only suggest towns and cities. On iOS before 18 it suggests addresses, which include them. Default false. */
+  /**
+   * Only suggest towns and cities, and the states, regions and counties Apple keeps some big cities
+   * as (Tokyo, Taipei). Not countries, so not Singapore. On iOS before 18 it suggests addresses, which
+   * include them. Default false.
+   */
   citiesOnly?: boolean;
 }
 
