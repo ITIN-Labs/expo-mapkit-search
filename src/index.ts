@@ -61,6 +61,11 @@ export interface SuggestOptions {
    * include them. Default false.
    */
   citiesOnly?: boolean;
+  /**
+   * Only suggest what `citiesOnly` does, plus neighborhoods (Shibuya, Alfama). Not with `citiesOnly`.
+   * On iOS before 18 it suggests addresses, which include them. Default false.
+   */
+  areasOnly?: boolean;
 }
 
 export interface SearchOptions {
@@ -86,7 +91,12 @@ export class MapKitSearchError extends Error {
 }
 
 interface NativeModule {
-  suggest(query: string, latitude: number | null, longitude: number | null, citiesOnly: boolean): Promise<Suggestion[]>;
+  suggest(
+    query: string,
+    latitude: number | null,
+    longitude: number | null,
+    filter: 'all' | 'cities' | 'areas',
+  ): Promise<Suggestion[]>;
   resolve(id: string): Promise<Place[]>;
   search(query: string, latitude: number | null, longitude: number | null): Promise<Place[]>;
   place(id: string): Promise<Place | null>;
@@ -113,15 +123,22 @@ const MAX_QUERY = 200;
  * A call still waiting when a newer one starts resolves with the newer call's suggestions.
  */
 export async function suggestPlaces(query: string, options: SuggestOptions = {}): Promise<Suggestion[]> {
-  checkOptions(options, ['near', 'citiesOnly'], 'suggestPlaces');
+  checkOptions(options, ['near', 'citiesOnly', 'areasOnly'], 'suggestPlaces');
   const near = coordinate(options.near, 'suggestPlaces: `near`');
   if (options.citiesOnly !== undefined && typeof options.citiesOnly !== 'boolean') {
     throw new TypeError('suggestPlaces: `citiesOnly` must be a boolean.');
   }
+  if (options.areasOnly !== undefined && typeof options.areasOnly !== 'boolean') {
+    throw new TypeError('suggestPlaces: `areasOnly` must be a boolean.');
+  }
+  if (options.citiesOnly && options.areasOnly) {
+    throw new TypeError('suggestPlaces: use `citiesOnly` or `areasOnly`, not both.');
+  }
+  const filter = options.areasOnly ? 'areas' : options.citiesOnly ? 'cities' : 'all';
   const text = checkQuery(query, 'suggestPlaces');
   const mapkit = available();
   if (text === '') return [];
-  return call(mapkit.suggest(text, near?.latitude ?? null, near?.longitude ?? null, options.citiesOnly ?? false));
+  return call(mapkit.suggest(text, near?.latitude ?? null, near?.longitude ?? null, filter));
 }
 
 /** The places a suggestion stands for: one for a place or address, up to 10 for a search. */
