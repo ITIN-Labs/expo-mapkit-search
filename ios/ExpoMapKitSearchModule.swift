@@ -37,7 +37,8 @@ public class ExpoMapKitSearchModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ExpoMapKitSearch")
 
-    AsyncFunction("suggest") { (query: String, latitude: Double?, longitude: Double?, citiesOnly: Bool, promise: Promise) in
+    // filter is "all", "cities" or "areas", set by src/index.ts.
+    AsyncFunction("suggest") { (query: String, latitude: Double?, longitude: Double?, filter: String, promise: Promise) in
       var area: MKCoordinateRegion?
       if let latitude, let longitude {
         guard let center = Self.coordinate(latitude, longitude) else {
@@ -46,13 +47,17 @@ public class ExpoMapKitSearchModule: Module {
         area = Self.region(center, meters: 40_000)
       }
       let completer = self.completer
-      if citiesOnly {
+      if filter != "all" {
         completer.resultTypes = [.address]
         if #available(iOS 18.0, *) {
           // Apple keeps some big cities as a region with no locality (Tokyo, Taipei, Hanoi), and a
           // locality filter alone never offers them. Regions and counties let them through, and put
           // Mexico City, Bogotá or Berlin ahead of the small towns named after them.
-          completer.addressFilter = MKAddressFilter(including: [.locality, .administrativeArea, .subAdministrativeArea])
+          var options: MKAddressFilter.Options = [.locality, .administrativeArea, .subAdministrativeArea]
+          if filter == "areas" {
+            options.insert(.subLocality)
+          }
+          completer.addressFilter = MKAddressFilter(including: options)
         }
       } else {
         completer.resultTypes = [.pointOfInterest, .address, .query]
@@ -67,7 +72,7 @@ public class ExpoMapKitSearchModule: Module {
       if #available(iOS 18.0, *) {
         completer.regionPriority = area == nil ? .default : .required
       }
-      let call = SuggestCall(query: query, latitude: latitude, longitude: longitude, citiesOnly: citiesOnly)
+      let call = SuggestCall(query: query, latitude: latitude, longitude: longitude, filter: filter)
       let repeated = call == self.answered
       self.latest = call
       self.area = area
@@ -307,7 +312,7 @@ struct SuggestCall: Equatable {
   let query: String
   let latitude: Double?
   let longitude: Double?
-  let citiesOnly: Bool
+  let filter: String
 }
 
 struct SearchTimeout: LocalizedError {
